@@ -23,6 +23,7 @@ Bishop's character and rules live in [`.claude/SOUL.md`](.claude/SOUL.md). The o
   - [Check the crew loaded](#check-the-crew-loaded)
 - [Using It From VS Code](#using-it-from-vs-code)
 - [Running Work Through It](#running-work-through-it)
+- [What the Hooks Enforce](#what-the-hooks-enforce)
 - [Memory](#memory)
   - [Rebuilding it from memory.zip](#rebuilding-it-from-memoryzip)
   - [What lives where](#what-lives-where)
@@ -48,7 +49,9 @@ Bishop's character and rules live in [`.claude/SOUL.md`](.claude/SOUL.md). The o
 
 Bishop loads automatically from [`CLAUDE.md`](CLAUDE.md) at the repo root. The rest sit in [`.claude/agents/`](.claude/agents/) and get called through the subagent tool — named `Task` or `Agent` depending on the Claude Code build.
 
-The senior developer (`@vasquez`) is the one people query. The senior developer is deliberately not available for planning — you can't assign work to it, and neither can Bishop. It only appears when either the junior has completed two fix rounds on the mission, or a CRITICAL finding survives two separate junior fix rounds — whichever comes first. That constraint is what stops "this looks hard" turning into an excuse to skip the pipeline.
+The senior developer (`@vasquez`) is the one people query. It is deliberately not available for planning, and Bishop cannot call it on a whim. It only appears when the same CRITICAL finding survives both junior fix rounds. A hook checks that before it lets Bishop launch `@vasquez`. That constraint is what stops "this looks hard" turning into an excuse to skip the pipeline.
+
+Models: Bishop runs on Opus. `@hicks` runs on Sonnet. `@apone` runs on Opus at medium effort: it checks code, it doesn't need to think hard. `@vasquez` runs on Opus at high effort. `@lambert` runs on Haiku and `@ripley` on Opus.
 
 ## Aboard the Sulaco
 
@@ -160,9 +163,43 @@ Three constraints don't bend:
 2. Every coding step is followed immediately by `@apone`.
 3. `@vasquez` never appears in an initial plan. It arrives by escalation or not at all.
 
+The third is enforced by a hook, and so is Bishop writing no code. The first two are prompt rules. See [What the Hooks Enforce](#what-the-hooks-enforce).
+
+## What the Hooks Enforce
+
+Most of Bishop's rules are prompt text: the model follows them because it is told to. Three rules are enforced by hooks in `.claude/hooks/`. A hook refuses the tool call, so the model cannot talk its way past it.
+
+**Bishop cannot change files.** `orchestrator-guard.sh` runs before every Edit, Write, MultiEdit, NotebookEdit and Bash call. For the main session (Bishop) it refuses:
+
+- the file tools: Edit, Write, MultiEdit and NotebookEdit (plan files under `~/.claude/plans/` are the one exception);
+- shell commands that write: output redirects such as `> file` or `>> file`, `tee`, `rm`, `mv`, `cp`, `touch`, `mkdir`, `ln`, `chmod`, `sed -i`, `find -delete`, `curl -o`, `wget`, inline code such as `bash -c` or `python -c`, package managers and build tools, and any git command that changes the repository.
+
+Read-only commands still work: `ls`, `cat`, `grep`, `find`, `jq`, `git status`, `git log`, `git diff`, `git show` and the like. Subagents are not affected. The hook tells them apart by the `agent_id` field: Claude Code adds it to the hook input only inside a subagent. A session started as another agent (`claude --agent hicks`) is treated as that agent, which is how you work on the harness by hand.
+
+**Bishop cannot call the senior early.** `escalation-gate.sh` runs before every subagent launch. It refuses to launch `@vasquez` until the same CRITICAL finding has been reported by `@apone` after junior fix round 1 and again after fix round 2. It keeps the record in `.claude/memory/workspace/escalation/`:
+
+- `last-review.md` — `@apone` writes it at the end of every review: one `CRITICAL: <key>` line per open CRITICAL, or `CRITICAL: none`. Only `@apone` may write it.
+- `ledger.log` — only the hook writes it. It adds a `FIX-ROUND` line when Bishop launches `@hicks` with `fix round 1 of 2` or `fix round 2 of 2` in the brief, and a `REVIEW` line from each `last-review.md`. You can read it to see why a launch was allowed or refused.
+
+The workspace is archived when a new mission starts, so the count starts again for each mission. Two junior fix rounds is the ceiling. If no CRITICAL repeats after round 2, there is no third junior round and no senior: what is still open is recorded or goes to you.
+
+**A mission cannot close without its debrief.** `completion-gate.sh` refuses to mark `CURRENT-MISSION.md` complete until `DEBRIEF.md` exists with its mandatory sections. Ripley also has her own guard, `qa-guard.sh`, covered in the mission-lifecycle skill.
+
+**What is still only prompt guidance.** Every coding step going to `@hicks` first, `@apone` reviewing every coding round, state-sync after every step, the two-round limit for `@hicks` and `@vasquez`, and the closing sequence. The hooks also have limits:
+
+- The guard reads the command text. It cannot see what a script does when run (`./build.sh`), and it does not stop Bishop asking a subagent to make a change. That is the point: changes go through the crew.
+- The gate trusts `@apone` to reuse the same key for the same issue, and it trusts the `fix round N of 2` wording in Bishop's brief. Any agent with a shell could still write the ledger by hand; the hook only blocks the file tools.
+- If a hook cannot run its check (no `jq`, input it cannot read), it lets the call through and does nothing. It never refuses with a reason it could not establish. Install `jq` or the guards are off.
+
+Run the hook tests with:
+
+```bash
+sh .claude/hooks/tests/run-hook-tests.sh
+```
+
 ## Memory
 
-`.claude/memory/` is what makes a mission resumable. `CLAUDE.md` is the entry point; it pulls in `.claude/SOUL.md`, `.claude/CREW-MANIFEST.md`, and `.claude/agents/bishop.md`. Three hooks in `.claude/hooks/` — `completion-gate.sh` and `state-continuity.sh`, wired in `.claude/settings.json`, and `qa-guard.sh`, wired from Ripley's frontmatter — enforce the continuity rules mechanically, so it isn't purely a matter of the model remembering to.
+`.claude/memory/` is what makes a mission resumable. `CLAUDE.md` is the entry point; it pulls in `.claude/SOUL.md`, `.claude/CREW-MANIFEST.md`, and `.claude/agents/bishop.md`. Hooks in `.claude/hooks/` — `completion-gate.sh` and `state-continuity.sh`, wired in `.claude/settings.json`, and `qa-guard.sh`, wired from Ripley's frontmatter — back the continuity rules mechanically, so it isn't purely a matter of the model remembering to. `orchestrator-guard.sh` and `escalation-gate.sh` enforce the crew rules; see [What the Hooks Enforce](#what-the-hooks-enforce).
 
 ### Rebuilding it from memory.zip
 

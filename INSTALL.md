@@ -52,7 +52,10 @@ CLAUDE.md                           # Entry point
 .claude/hooks/                      # Enforcement
   ├── completion-gate.sh
   ├── state-continuity.sh
-  └── qa-guard.sh
+  ├── orchestrator-guard.sh         # Bishop (main session) cannot edit files or run writing commands
+  ├── escalation-gate.sh            # @vasquez only after the same CRITICAL survives two junior fix rounds
+  ├── qa-guard.sh
+  └── tests/run-hook-tests.sh       # Feeds sample hook JSON to the two guards above
 .claude/settings.json               # Hook wiring — portable, uses ${CLAUDE_PROJECT_DIR}
 .claude/memory.zip                  # Seed for the runtime memory folders
 .claude/.gitignore                  # Keeps memory and local settings out of git — install-harness.sh doesn't copy it (a hand copy does); target repos keep .claude/ out of git via .git/info/exclude
@@ -272,9 +275,10 @@ Use `--dry-run` first on any repo you care about. It's the cheapest way to see e
 | Untracked | `.claude/` and `CLAUDE.md` in `.git/info/exclude` |
 | Crew loads | `claude` → `/agents` shows Bishop and five specialists |
 | State initializes | `/mission test` creates `CURRENT-MISSION.md` and sets up `FLIGHT-RECORDER.md` |
-| Hooks fire | completion-gate and state-continuity wired in `.claude/settings.json`; qa-guard wired from `ripley.md` frontmatter (runs only once workspace trust is accepted) |
+| Hooks fire | completion-gate, state-continuity, orchestrator-guard and escalation-gate wired in `.claude/settings.json`; qa-guard wired from `ripley.md` frontmatter (runs only once workspace trust is accepted) |
+| Guards behave | `sh .claude/hooks/tests/run-hook-tests.sh` ends with `failed: 0` |
 | Browser server connected | `/mcp` lists one under a name Ripley's `tools:` grants |
-| jq present | `command -v jq` |
+| jq present | `command -v jq` — without it orchestrator-guard and escalation-gate let everything through |
 | QA guard executable | `ls -l .claude/hooks/qa-guard.sh` |
 
 ## When Things Don't Work
