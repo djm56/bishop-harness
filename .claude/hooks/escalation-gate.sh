@@ -3,8 +3,12 @@
 # escalation-gate.sh
 #
 # @vasquez (senior developer) is escalation only. This hook refuses any launch of @vasquez
-# until the escalation condition is on record: the same CRITICAL finding reported by @apone
-# after junior fix round 1 AND again after junior fix round 2.
+# until an escalation trigger is on record. Either trigger opens the gate:
+#   severity trigger  the same CRITICAL finding reported by @apone after junior fix round 1
+#                     AND again after junior fix round 2.
+#   round trigger     two junior fix rounds completed on this mission, whatever the severity
+#                     of the findings: FIX-ROUND 1, FIX-ROUND 2, and an @apone review after
+#                     round 2.
 #
 # PreToolUse, registered in .claude/settings.json on Agent|Task (subagent launches) and on
 # Edit|Write|MultiEdit|NotebookEdit (to protect its own records).
@@ -18,6 +22,13 @@
 #   ledger.log      Written only by this hook. Never edited by an agent. One line per event:
 #                     FIX-ROUND <1|2> <utc>                   a junior fix round was launched
 #                     REVIEW <utc> critical=<key,key|none>    a review result was collected
+#                     ESCALATION <utc> trigger=severity key=<key>   @vasquez was allowed, severity trigger
+#                     ESCALATION <utc> trigger=rounds               @vasquez was allowed, round trigger
+#                   The ESCALATION line is the observable record of an allow, one per allowed
+#                   @vasquez launch. It is informational: the gate ignores it when judging triggers.
+#                   Once a severity key has opened the gate, later ESCALATION lines in the same
+#                   mission may still show that earlier key, because a trigger stays true for the
+#                   mission.
 #   reviews/        Each collected last-review.md, kept for inspection.
 #
 # What happens on every subagent launch, in order:
@@ -26,11 +37,17 @@
 #      launch, so the ledger stays in true order.
 #   2. Count. If the launch is @hicks and the brief says "fix round 1 of 2" or
 #      "fix round 2 of 2" (the wording the lifecycle already requires), a FIX-ROUND line is
-#      appended.
-#   3. Gate. If the launch is @vasquez, the ledger must show a CRITICAL key in a review after
-#      FIX-ROUND 1 and the same key in a review after FIX-ROUND 2. Otherwise it is refused,
-#      with a reason naming what is missing. Once the condition holds it stays true for the
-#      rest of the mission, so @vasquez's own fix rounds are not blocked.
+#      appended. A brief naming both indexes logs the highest. A new FIX-ROUND 1 only starts a
+#      new severity cycle; it never clears a trigger that already holds.
+#   3. Gate. If the launch is @vasquez, the ledger must show one of two triggers. Severity:
+#      a CRITICAL key in a review after FIX-ROUND 1 and the same key in a review after
+#      FIX-ROUND 2. Rounds: FIX-ROUND 1, FIX-ROUND 2 and at least one review after
+#      FIX-ROUND 2, with any content. The round trigger covers the severity trigger, which
+#      needs the same three events; the severity key is still detected so the log can say
+#      which trigger held. Otherwise the launch is refused, with a reason naming what is
+#      missing. Once a trigger holds it stays true for the rest of the mission, so
+#      @vasquez's own fix rounds are not blocked. An allow appends one ESCALATION line to the
+#      ledger before exiting 0; if that append fails the launch is still allowed.
 #
 # Failing safe — "an incomplete check produces nothing":
 #   No jq, empty or non-JSON input, a ledger that exists but cannot be read, or a ledger write
@@ -152,7 +169,7 @@ fi
 
 # --- 2. Count a junior fix round. ---
 if [ "$SUBAGENT" = "hicks" ]; then
-  ROUND="$(printf '%s' "$PROMPT" | tr 'A-Z' 'a-z' | grep -oE 'fix round [12] of 2' | head -1 | awk '{ print $3 }')"
+  ROUND="$(printf '%s' "$PROMPT" | tr 'A-Z' 'a-z' | grep -oE 'fix round [12] of 2' | awk '{ print $3 }' | sort -n | tail -1)"
   if [ -n "$ROUND" ]; then
     mkdir -p "$DIR" 2>/dev/null || skip "could not create the escalation folder"
     printf 'FIX-ROUND %s %s\n' "$ROUND" "$NOW" >>"$LEDGER" 2>/dev/null || skip "could not append to ledger.log"
@@ -167,23 +184,24 @@ VERDICT="unknown"
 if [ -f "$LEDGER" ]; then
   VERDICT="$(awk '
     # seg 0: before fix round 1. seg 1: after fix round 1. seg 2: after fix round 2.
-    $1 == "FIX-ROUND" && $2 == "1" { seg = 1; delete after1; r1 = 1; r2 = 0; next }
+    $1 == "FIX-ROUND" && $2 == "1" { seg = 1; delete after1; r1 = 1; next }
     $1 == "FIX-ROUND" && $2 == "2" { if (seg >= 1) { seg = 2; r2 = 1 } ; next }
+    # ESCALATION lines (and anything else) match no rule and are ignored.
     $1 == "REVIEW" {
       k = $3; sub(/^critical=/, "", k)
-      if (k == "none" || k == "") { if (seg == 1) rev1 = 1; if (seg == 2) rev2 = 1; next }
+      if (k == "none" || k == "") { if (seg == 2) rev2 = 1; next }
       n = split(k, keys, ",")
       for (i = 1; i <= n; i++) {
-        if (seg == 1) { after1[keys[i]] = 1; rev1 = 1 }
+        if (seg == 1) after1[keys[i]] = 1
         if (seg == 2) { rev2 = 1; if (keys[i] in after1) hit = keys[i] }
       }
     }
     END {
-      if (hit != "") { print "open " hit; exit }
       if (!r1) { print "rounds0"; exit }
       if (!r2) { print "rounds1"; exit }
       if (!rev2) { print "noreview2"; exit }
-      print "norepeat"
+      if (hit != "") { print "severity " hit; exit }
+      print "rounds"
     }
   ' "$LEDGER" 2>/dev/null)" || skip "could not read ledger.log"
 else
@@ -191,20 +209,28 @@ else
 fi
 
 case "$VERDICT" in
-  open\ *)
+  severity\ *)
+    # Log the allow; a failed write must not block the launch. The fallback branch is
+    # defensive and no test can reach it: the writability check near the top already skips
+    # when the ledger is not writable, so the append can only fail here on a full disk or a race.
+    printf 'ESCALATION %s trigger=severity key=%s\n' "$NOW" "${VERDICT#severity }" >>"$LEDGER" 2>/dev/null \
+      || printf '[escalation-gate.sh] could not log ESCALATION line\n' >&2
+    exit 0
+    ;;
+  rounds)
+    # Same defensive fallback as above; no test can reach it.
+    printf 'ESCALATION %s trigger=rounds\n' "$NOW" >>"$LEDGER" 2>/dev/null \
+      || printf '[escalation-gate.sh] could not log ESCALATION line\n' >&2
     exit 0
     ;;
   rounds0)
-    deny "@vasquez is escalation only and no junior fix round is on record. Send the work, or the fix, to @hicks; a fix brief says \"fix round 1 of 2\"."
+    deny "@vasquez is escalation only and no junior \"fix round 1 of 2\" is on record. Send the work, or the fix, to @hicks; a fix brief says \"fix round 1 of 2\"."
     ;;
   rounds1)
     deny "@vasquez is escalation only and only junior fix round 1 of 2 is on record. Send the next fix to @hicks as \"fix round 2 of 2\"."
     ;;
   noreview2)
     deny "@vasquez is escalation only. Junior fix round 2 of 2 is on record but no @apone review after it has been collected. Run the @apone review of that fix first; @apone records it in .claude/memory/workspace/escalation/last-review.md."
-    ;;
-  norepeat)
-    deny "@vasquez is escalation only. No CRITICAL that @apone reported after fix round 1 is still reported after fix round 2. Do not start a third junior round: record any remaining findings, or stop and ask the operator."
     ;;
   *)
     skip "could not work out the escalation state"

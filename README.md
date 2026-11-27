@@ -49,7 +49,7 @@ Bishop's character and rules live in [`.claude/SOUL.md`](.claude/SOUL.md). The o
 
 Bishop loads automatically from [`CLAUDE.md`](CLAUDE.md) at the repo root. The rest sit in [`.claude/agents/`](.claude/agents/) and get called through the subagent tool — named `Task` or `Agent` depending on the Claude Code build.
 
-The senior developer (`@vasquez`) is the one people query. It is deliberately not available for planning, and Bishop cannot call it on a whim. It only appears when the same CRITICAL finding survives both junior fix rounds. A hook checks that before it lets Bishop launch `@vasquez`. That constraint is what stops "this looks hard" turning into an excuse to skip the pipeline.
+The senior developer (`@vasquez`) is the one people query. It is deliberately not available for planning, and Bishop cannot call it on a whim. It only appears when one of two triggers fires, whichever comes first. Either the same CRITICAL finding survives both junior fix rounds, or the junior has completed two fix rounds on the mission, whatever the severity. A hook checks that before it lets Bishop launch `@vasquez`. That constraint is what stops "this looks hard" turning into an excuse to skip the pipeline.
 
 Models: Bishop runs on Opus. `@hicks` runs on Sonnet. `@apone` runs on Opus at medium effort: it checks code, it doesn't need to think hard. `@vasquez` runs on Opus at high effort. `@lambert` runs on Haiku and `@ripley` on Opus.
 
@@ -176,19 +176,19 @@ Most of Bishop's rules are prompt text: the model follows them because it is tol
 
 Read-only commands still work: `ls`, `cat`, `grep`, `find`, `jq`, `git status`, `git log`, `git diff`, `git show` and the like. Subagents are not affected. The hook tells them apart by the `agent_id` field: Claude Code adds it to the hook input only inside a subagent. A session started as another agent (`claude --agent hicks`) is treated as that agent, which is how you work on the harness by hand.
 
-**Bishop cannot call the senior early.** `escalation-gate.sh` runs before every subagent launch. It refuses to launch `@vasquez` until the same CRITICAL finding has been reported by `@apone` after junior fix round 1 and again after fix round 2. It keeps the record in `.claude/memory/workspace/escalation/`:
+**Bishop cannot call the senior early.** `escalation-gate.sh` runs before every subagent launch. It refuses to launch `@vasquez` until one of two triggers is on record. The severity trigger: the same CRITICAL finding was reported by `@apone` after junior fix round 1 and again after fix round 2. The round trigger: two junior fix rounds are done and `@apone` has reviewed the second, whatever the findings. It keeps the record in `.claude/memory/workspace/escalation/`:
 
 - `last-review.md` — `@apone` writes it at the end of every review: one `CRITICAL: <key>` line per open CRITICAL, or `CRITICAL: none`. Only `@apone` may write it.
-- `ledger.log` — only the hook writes it. It adds a `FIX-ROUND` line when Bishop launches `@hicks` with `fix round 1 of 2` or `fix round 2 of 2` in the brief, and a `REVIEW` line from each `last-review.md`. You can read it to see why a launch was allowed or refused.
+- `ledger.log` — only the hook writes it. It adds a `FIX-ROUND` line when Bishop launches `@hicks` with `fix round 1 of 2` or `fix round 2 of 2` in the brief, a `REVIEW` line from each `last-review.md`, and an `ESCALATION` line (`trigger=severity key=<key>` or `trigger=rounds`) each time it lets `@vasquez` through. Once a severity key has opened the gate, later `ESCALATION` lines in the same mission may still show that earlier key, because a trigger stays true for the mission. You can read it to see why a launch was allowed or refused.
 
-The workspace is archived when a new mission starts, so the count starts again for each mission. Two junior fix rounds is the ceiling. If no CRITICAL repeats after round 2, there is no third junior round and no senior: what is still open is recorded or goes to you.
+The workspace is archived when a new mission starts, so the count starts again for each mission.
 
 **A mission cannot close without its debrief.** `completion-gate.sh` refuses to mark `CURRENT-MISSION.md` complete until `DEBRIEF.md` exists with its mandatory sections. Ripley also has her own guard, `qa-guard.sh`, covered in the mission-lifecycle skill.
 
 **What is still only prompt guidance.** Every coding step going to `@hicks` first, `@apone` reviewing every coding round, state-sync after every step, the two-round limit for `@hicks` and `@vasquez`, and the closing sequence. The hooks also have limits:
 
 - The guard reads the command text. It cannot see what a script does when run (`./build.sh`), and it does not stop Bishop asking a subagent to make a change. That is the point: changes go through the crew.
-- The gate trusts `@apone` to reuse the same key for the same issue, and it trusts the `fix round N of 2` wording in Bishop's brief. Any agent with a shell could still write the ledger by hand; the hook only blocks the file tools.
+- The gate trusts `@apone` to reuse the same key for the same issue, and it trusts the `fix round N of 2` wording in Bishop's brief. For the round trigger it checks that both rounds and the round-2 review ran, not whether findings remain; that call is Bishop's. Any agent with a shell could still write the ledger by hand; the hook only blocks the file tools.
 - If a hook cannot run its check (no `jq`, input it cannot read), it lets the call through and does nothing. It never refuses with a reason it could not establish. Install `jq` or the guards are off.
 
 Run the hook tests with:

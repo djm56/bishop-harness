@@ -53,7 +53,7 @@ CLAUDE.md                           # Entry point
   ├── completion-gate.sh
   ├── state-continuity.sh
   ├── orchestrator-guard.sh         # Bishop (main session) cannot edit files or run writing commands
-  ├── escalation-gate.sh            # @vasquez only after the same CRITICAL survives two junior fix rounds
+  ├── escalation-gate.sh            # @vasquez only after an escalation trigger is on record
   ├── qa-guard.sh
   └── tests/run-hook-tests.sh       # Feeds sample hook JSON to the two guards above
 .claude/settings.json               # Hook wiring — portable, uses ${CLAUDE_PROJECT_DIR}

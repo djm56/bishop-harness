@@ -70,7 +70,7 @@ Every review ends by writing `.claude/memory/workspace/escalation/last-review.md
 - One line per CRITICAL finding still open: `CRITICAL: <key>`. The key is a short kebab-case name for the issue, such as `sql-injection-in-search`.
 - No CRITICAL open: write the single line `CRITICAL: none`.
 - Before choosing a key, read the earlier review records in `.claude/memory/workspace/escalation/reviews/`. When the same issue is still open, reuse its key exactly. A new issue gets a new key. Sameness is your call, made on the substance of the issue, not on the line number.
-- Do not read or edit `ledger.log` in that folder. `escalation-gate.sh` writes it from your file, and the gate lets `@vasquez` in only when one key appears in the reviews after both junior fix rounds.
+- Do not read or edit `ledger.log` in that folder. `escalation-gate.sh` writes it from your file, and the key decides the severity trigger: the same key in the reviews after both junior fix rounds. The gate also opens on the round trigger, two completed fix rounds, whatever the keys say.
 - Name the file in your report's opening line of files written, as with any other review artifact.
 
 ## One Review, One Step

@@ -115,6 +115,11 @@ export CLAUDE_PROJECT_DIR="$PROJ"
 ESC="$PROJ/.claude/memory/workspace/escalation"
 mkdir -p "$PROJ/.claude/memory/workspace"
 review() { mkdir -p "$ESC"; printf '%s\n' "# Review" "$@" >"$ESC/last-review.md"; }
+# ledger_has <label> <fixed-string>: assert a ledger line contains the string.
+ledger_has() {
+  if grep -qF -- "$2" "$ESC/ledger.log" 2>/dev/null; then PASS=$((PASS + 1)); echo "ok    LEDGER $1"
+  else FAIL=$((FAIL + 1)); echo "FAIL  ledger lacks '$2' ($1)"; fi
+}
 
 expect ALLOW "launch @hicks (initial build)"            "$GATE" "$(launch hicks 'Step 3. Build the importer.')"
 expect DENY  "launch @vasquez with nothing on record"    "$GATE" "$(launch vasquez 'Fix it properly.')"
@@ -126,25 +131,46 @@ review "CRITICAL: sql-injection-in-search"
 expect ALLOW "launch @hicks fix round 2 of 2"            "$GATE" "$(launch hicks 'fix round 2 of 2 answering review step 6')"
 expect DENY  "launch @vasquez before round-2 review"     "$GATE" "$(launch vasquez 'Escalation.')"
 review "- CRITICAL: \`SQL injection in search\`" "CRITICAL: missing-docblock"
-expect ALLOW "launch @vasquez: same CRITICAL after rounds 1 and 2" "$GATE" "$(launch vasquez 'Severity trigger fired, reviews 6 and 8.')"
+expect ALLOW "launch @vasquez: severity trigger (same CRITICAL after rounds 1 and 2)" "$GATE" "$(launch vasquez 'Severity trigger fired, reviews 6 and 8.')"
 expect ALLOW "launch @vasquez again (senior fix round)"  "$GATE" "$(launch vasquez 'fix round 1 of 2 (senior)')"
+ledger_has "severity ESCALATION line" "trigger=severity key=sql-injection-in-search"
+# Gate already open: a second "fix round 1 of 2" launch must not close it.
+expect ALLOW "second fix round 1 launch after gate opened" "$GATE" "$(launch hicks 'fix round 1 of 2, another cycle')"
+expect ALLOW "launch @vasquez still allowed after a second round 1" "$GATE" "$(launch vasquez 'Escalate again')"
 echo "      ledger after the escalation case:"; sed 's/^/        /' "$ESC/ledger.log"
 
-# Different CRITICAL each round: no escalation.
+# Different CRITICAL each round: the severity trigger does not hold, the round trigger does.
 rm -rf "$ESC"
 review "CRITICAL: race-in-cache"
 expect ALLOW "case B: fix round 1 of 2"                  "$GATE" "$(launch hicks 'Fix round 1 of 2')"
 review "CRITICAL: race-in-cache"
 expect ALLOW "case B: fix round 2 of 2"                  "$GATE" "$(launch hicks 'Fix round 2 of 2')"
 review "CRITICAL: unrelated-null-deref"
-expect DENY  "case B: @vasquez when round-2 CRITICAL differs" "$GATE" "$(launch vasquez 'Escalate')"
+expect ALLOW "case B: @vasquez allowed, round trigger (round-2 CRITICAL differs)" "$GATE" "$(launch vasquez 'Escalate')"
+ledger_has "round ESCALATION line" "trigger=rounds"
 
-# Round 2 fixed it.
+# Round 2 fixed it: the round trigger still holds.
 rm -rf "$ESC"
 review "CRITICAL: x"; expect ALLOW "case C: fix round 1" "$GATE" "$(launch hicks 'fix round 1 of 2')"
 review "CRITICAL: x"; expect ALLOW "case C: fix round 2" "$GATE" "$(launch hicks 'fix round 2 of 2')"
 review "CRITICAL: none"
-expect DENY  "case C: @vasquez after a clean round-2 review" "$GATE" "$(launch vasquez 'Escalate')"
+expect ALLOW "case C: @vasquez allowed, round trigger (clean round-2 review)" "$GATE" "$(launch vasquez 'Escalate')"
+
+# FIX-ROUND 2 with no FIX-ROUND 1 does not open the gate.
+rm -rf "$ESC"
+review "CRITICAL: y"; expect ALLOW "case D: fix round 2 only" "$GATE" "$(launch hicks 'fix round 2 of 2')"
+review "CRITICAL: y"
+expect DENY  "case D: @vasquez denied, no round 1 on record" "$GATE" "$(launch vasquez 'Escalate')"
+
+# A brief naming both indexes logs the highest.
+rm -rf "$ESC"
+expect ALLOW "case E: brief naming both indexes" "$GATE" "$(launch hicks 'fix round 1 of 2 did not close it; this is fix round 2 of 2')"
+ledger_has "highest index logged" "FIX-ROUND 2 "
+if grep -q '^FIX-ROUND 1 ' "$ESC/ledger.log"; then FAIL=$((FAIL + 1)); echo "FAIL  ledger logged FIX-ROUND 1 for a two-index brief"; else PASS=$((PASS + 1)); echo "ok    LEDGER no FIX-ROUND 1 for a two-index brief"; fi
+
+# Empty but readable ledger: nothing on record, so deny.
+rm -rf "$ESC"; mkdir -p "$ESC"; : >"$ESC/ledger.log"
+expect DENY  "empty readable ledger: @vasquez denied" "$GATE" "$(launch vasquez 'Escalate')"
 
 # Records are protected.
 expect DENY  "Bishop/hicks may not write ledger.log"     "$GATE" "$(tool_as Write "$ESC/ledger.log" hicks)"
