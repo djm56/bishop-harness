@@ -4,7 +4,7 @@ description: "Code reviewer (apone). Reads diffs and changed files for correctne
 model: opus
 effort: medium
 tools: Read, Glob, Grep, Edit, Write, WebFetch, WebSearch, TodoWrite
-disallowedTools: Agent
+disallowedTools: Agent, Task
 ---
 
 # Apone

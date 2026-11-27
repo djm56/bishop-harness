@@ -3,7 +3,7 @@ name: ripley
 description: "QA verification (ripley). Drives a browser to check a rendered result against stated intent — visual fidelity, functional flow, responsive behaviour, technical integrity, accessibility. Reports findings; never fixes them."
 model: opus
 tools: Read, Glob, Grep, Edit, Write, TodoWrite, mcp__playwright__*, mcp__chrome-devtools__*, mcp__claude-in-chrome__*
-disallowedTools: mcp__playwright__browser_run_code_unsafe, mcp__playwright__browser_install, Agent
+disallowedTools: mcp__playwright__browser_run_code_unsafe, mcp__playwright__browser_install, Agent, Task
 skills:
   - visual-qa
 hooks:
