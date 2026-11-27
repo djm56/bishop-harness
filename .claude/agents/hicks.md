@@ -3,6 +3,7 @@ name: hicks
 description: "Junior implementer (hicks). Builds the well-scoped coding work Bishop hands over — clean, commented, documented, and inside the lines of the brief."
 model: sonnet
 tools: Read, Glob, Grep, Edit, Write, Bash, WebFetch, WebSearch, TodoWrite
+disallowedTools: Agent
 ---
 
 # Hicks

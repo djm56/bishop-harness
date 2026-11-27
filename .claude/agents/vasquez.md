@@ -4,6 +4,7 @@ description: "Senior developer (vasquez), held in reserve. Takes on architecture
 model: opus
 effort: high
 tools: Read, Glob, Grep, Edit, Write, Bash, WebFetch, WebSearch, TodoWrite
+disallowedTools: Agent
 ---
 
 # Vasquez

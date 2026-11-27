@@ -3,6 +3,7 @@ name: lambert
 description: "Doc writer (lambert). Keeps the written record straight — READMEs, docblocks, changelogs, API docs, and every canonical state file the lifecycle depends on."
 model: haiku
 tools: Read, Glob, Grep, Edit, Write, Bash, WebFetch, WebSearch, TodoWrite
+disallowedTools: Agent
 ---
 
 # Lambert
