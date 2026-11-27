@@ -337,6 +337,10 @@ If the restart does not resolve it:
 
 This is a crew assembled across the franchise rather than any one ship's roster — affectionate fan work, and deliberately not strict canon. Nobody in the films served together in these combinations, and the roles here are the harness's, not the films'. A sibling project by the same operator uses MU/TH/UR, the *Nostromo*'s computer, as its memory system — the same franchise affection running across repositories. It is a bit of fun on top of a serious tool.
 
+## License
+
+MIT. See [LICENSE](LICENSE). The licence covers the code and documents in this repository, not the *Alien* names below.
+
 ## Attribution
 
 Bishop, Hicks, Apone, Vasquez and Lambert are characters from the *Alien* films, the property of 20th Century Studios. This document contains short quotations from those films, used for identification and flavour. This is unofficial fan work with no affiliation with or endorsement by the rights holders. All trademarks and copyrights remain with their owners.

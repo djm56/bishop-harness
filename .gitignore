@@ -15,6 +15,7 @@ Thumbs.db
 !.gitignore
 !.deployignore
 !README.md
+!LICENSE
 !CLAUDE.md
 !.claude/
 !.claude/**
