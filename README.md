@@ -374,6 +374,10 @@ If the restart does not resolve it:
 
 This is a crew assembled across the franchise rather than any one ship's roster — affectionate fan work, and deliberately not strict canon. Nobody in the films served together in these combinations, and the roles here are the harness's, not the films'. A sibling project by the same operator uses MU/TH/UR, the *Nostromo*'s computer, as its memory system — the same franchise affection running across repositories. It is a bit of fun on top of a serious tool.
 
+## Written up
+
+How the crew works, and what went wrong on the way: [Building Bishop on maidens.co.za](https://maidens.co.za/blog/building-bishop/?mtm_campaign=github-readme&mtm_kwd=bishop-harness).
+
 ## License
 
 MIT. See [LICENSE](LICENSE). The licence covers the code and documents in this repository, not the *Alien* names below.
